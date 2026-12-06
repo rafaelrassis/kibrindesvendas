@@ -592,6 +592,13 @@ existe e o build passa igual.
 Precisa expor um campo novo? Acrescente à view numa migration. Nunca
 `GRANT SELECT` numa tabela.
 
+`agente_alerta` é a exceção útil: em vez de dado cru, devolve o que já é regra
+— margem abaixo de 15%, produto ativo com estoque 0, erro de sync com o
+fornecedor, preço do fornecedor mudou sem ciente, produto com tráfego e zero
+venda em 30 dias, produto sem foto e produto sem custo cadastrado. Tudo isso é
+`WHERE`, não julgamento: o agente lê a linha pronta em vez de redescobrir pelo
+snapshot inteiro.
+
 ## Snapshot pros agentes (`/api/snapshot`)
 
 `GET /api/snapshot` devolve o retrato operacional da loja em JSON, lido pelos
