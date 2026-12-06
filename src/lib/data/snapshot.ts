@@ -4,7 +4,7 @@ import { STATUS_DE_VENDA } from "@/lib/data/dashboard";
 import { getConfiguracaoLoja } from "@/lib/data/configuracao";
 import { custoUnitarioDoProduto } from "@/lib/data/custo-produto";
 import { controladoPorVariacao } from "@/lib/estoque-variacao";
-import { JANELA_DIAS, montarSnapshot, type ProdutoBruto, type Snapshot } from "@/lib/snapshot";
+import { JANELA_DIAS, montarSnapshot, type Alerta, type ProdutoBruto, type Snapshot } from "@/lib/snapshot";
 
 const UM_DIA = 24 * 60 * 60 * 1000;
 const FUSO = "America/Sao_Paulo";
@@ -19,6 +19,34 @@ const DIA_LOCAL = new Intl.DateTimeFormat("en-CA", {
 
 const STATUS_DE_DEVOLUCAO = ["DEVOLUCAO_SOLICITADA", "DEVOLVIDO"] as const;
 
+// As regras de alerta moram na view agente_alerta (migration
+// 20261206190000_view_agente_alerta), não aqui: assim o agente que lê o
+// endpoint e quem consulta o banco direto enxergam exatamente a mesma regra.
+// Banco sem a migration aplicada devolve null — diferente de "zero alertas".
+async function lerAlertas(): Promise<Alerta[] | null> {
+  try {
+    return await prisma.$queryRaw<Alerta[]>`
+      SELECT produto_id, nome, severidade::int AS severidade, tipo, detalhe
+      FROM agente_alerta
+      ORDER BY severidade, tipo, nome
+    `;
+  } catch {
+    return null;
+  }
+}
+
+// Desde quando o funil mede e em quantos dias houve evento. Dia sem nenhum
+// evento não vira linha, então `dias_com_evento` menor que o período é o
+// sinal de loja parada — não de falha na coleta.
+async function lerCoberturaDoFunil(): Promise<{ desde: string | null; dias: number | null }> {
+  const linhas = await prisma.eventoFunil.groupBy({ by: ["dia"] });
+  if (!linhas.length) return { desde: null, dias: 0 };
+  return {
+    desde: linhas.map((l) => l.dia).sort()[0],
+    dias: linhas.length,
+  };
+}
+
 // Snapshot operacional da loja pros agentes. Só leitura e só agregado: nenhum
 // dado de cliente (nome, e-mail, CPF, endereço, telefone) sai daqui — o funil
 // já é anônimo por construção e pedido entra apenas somado.
@@ -26,8 +54,19 @@ export async function getSnapshotDaLoja(): Promise<Snapshot> {
   const inicio = new Date(Date.now() - JANELA_DIAS * UM_DIA);
   const config = await getConfiguracaoLoja();
 
-  const [produtos, categorias, itens, pedidos, devolucoes, funil, sessoes, avaliacoes, cuponsAtivos] =
-    await Promise.all([
+  const [
+    produtos,
+    categorias,
+    itens,
+    pedidos,
+    devolucoes,
+    funil,
+    sessoes,
+    avaliacoes,
+    cuponsAtivos,
+    alertas,
+    cobertura,
+  ] = await Promise.all([
       prisma.produto.findMany({
         orderBy: { nome: "asc" },
         select: {
@@ -90,6 +129,8 @@ export async function getSnapshotDaLoja(): Promise<Snapshot> {
       prisma.cupom.count({
         where: { ativo: true, OR: [{ validoAte: null }, { validoAte: { gte: new Date() } }] },
       }),
+      lerAlertas(),
+      config.funilAtivo ? lerCoberturaDoFunil() : Promise.resolve({ desde: null, dias: null }),
     ]);
 
   const slugPorId = new Map(categorias.map((c) => [c.id, c.slug]));
@@ -148,5 +189,9 @@ export async function getSnapshotDaLoja(): Promise<Snapshot> {
     devolucoes,
     cuponsAtivos,
     freteGratisAcimaDe: config.freteGratisAcimaDe,
+    taxaGatewayPct: config.taxaGatewayPct,
+    funilMedindoDesde: cobertura.desde,
+    funilDiasComEvento: cobertura.dias,
+    alertas,
   });
 }

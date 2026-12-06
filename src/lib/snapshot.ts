@@ -70,6 +70,14 @@ export type ProdutoSnapshot = {
   nota_media: number | null;
 };
 
+export type Alerta = {
+  produto_id: string;
+  nome: string;
+  severidade: number;
+  tipo: string;
+  detalhe: string | null;
+};
+
 export type LojaSnapshot = {
   produtos_total: number;
   produtos_ativos: number;
@@ -84,6 +92,12 @@ export type LojaSnapshot = {
   conversao_pct: number | null;
   cupons_ativos: number;
   frete_gratis_acima_de: number | null;
+  taxa_gateway_pct: number | null;
+  // Desde quando o funil mede, e em quantos dias houve algum evento. Sem
+  // isso, "32 sessões" não diz se a amostra é de uma semana ou de dois meses
+  // — e metade dos dias sem nenhum evento é informação, não ausência dela.
+  funil_medindo_desde: string | null;
+  funil_dias_com_evento: number | null;
 };
 
 export type Snapshot = {
@@ -94,6 +108,10 @@ export type Snapshot = {
   loja: LojaSnapshot;
   categorias: { slug: string; label: string; produtos: number }[];
   produtos: ProdutoSnapshot[];
+  // Vem da view agente_alerta: regra pura em SQL, uma fonte só pros agentes e
+  // pra quem consulta o banco direto. null = a view ainda não existe neste
+  // banco (migration não aplicada), que é diferente de "nenhum alerta".
+  alertas: Alerta[] | null;
 };
 
 function duasCasas(n: number): number {
@@ -125,6 +143,10 @@ export type EntradaSnapshot = {
   devolucoes: number;
   cuponsAtivos: number;
   freteGratisAcimaDe: number | null;
+  taxaGatewayPct: number | null;
+  funilMedindoDesde: string | null;
+  funilDiasComEvento: number | null;
+  alertas: Alerta[] | null;
 };
 
 export function montarSnapshot(e: EntradaSnapshot): Snapshot {
@@ -207,6 +229,9 @@ export function montarSnapshot(e: EntradaSnapshot): Snapshot {
     conversao_pct: e.funilAtivo && e.sessoesDia !== null ? pct(e.pedidosNaJanela, e.sessoesDia) : null,
     cupons_ativos: e.cuponsAtivos,
     frete_gratis_acima_de: e.freteGratisAcimaDe === null ? null : duasCasas(e.freteGratisAcimaDe),
+    taxa_gateway_pct: e.taxaGatewayPct === null ? null : duasCasas(e.taxaGatewayPct),
+    funil_medindo_desde: e.funilMedindoDesde,
+    funil_dias_com_evento: e.funilDiasComEvento,
   };
 
   return {
@@ -217,5 +242,6 @@ export function montarSnapshot(e: EntradaSnapshot): Snapshot {
     loja,
     categorias: e.categorias,
     produtos,
+    alertas: e.alertas,
   };
 }

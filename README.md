@@ -621,6 +621,13 @@ curl -s -H "Authorization: Bearer $SNAPSHOT_TOKEN" https://SEU-DOMINIO/api/snaps
 - Dado que a loja não tem é `null`, nunca 0 — margem sem material cadastrado é
   `null` (não 100%), e funil desligado em Configurações zera a seção de
   tráfego com `null` em vez de "ninguém entrou".
+- `alertas[]` vem da view `agente_alerta` — a regra mora no SQL, então o
+  agente que lê o endpoint e quem consulta o banco veem a mesma coisa.
+  `alertas: null` = migration não aplicada neste banco, **não** "nenhum
+  alerta".
+- `funil_medindo_desde` e `funil_dias_com_evento` dizem o tamanho da amostra.
+  Dia sem evento não vira linha: `dias_com_evento` bem abaixo do período é
+  loja parada, não falha de coleta.
 - Cálculo puro em `src/lib/snapshot.ts` (testado em `snapshot.test.ts`); as
   consultas ficam em `src/lib/data/snapshot.ts`.
 

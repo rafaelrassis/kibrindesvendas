@@ -40,6 +40,10 @@ function entrada(over: Partial<EntradaSnapshot> = {}): EntradaSnapshot {
     devolucoes: 0,
     cuponsAtivos: 0,
     freteGratisAcimaDe: null,
+    taxaGatewayPct: null,
+    funilMedindoDesde: null,
+    funilDiasComEvento: null,
+    alertas: null,
     ...over,
   };
 }
@@ -104,6 +108,17 @@ describe("montarSnapshot", () => {
     expect(s.loja.visitantes_dia).toBe(2);
     expect(s.loja.checkout_iniciado).toBe(5);
     expect(s.loja.conversao_pct).toBe(5);
+  });
+
+  it("distingue 'sem alerta' de 'view ausente'", () => {
+    expect(montarSnapshot(entrada()).alertas).toBeNull();
+    expect(montarSnapshot(entrada({ alertas: [] })).alertas).toEqual([]);
+  });
+
+  it("repassa a cobertura do funil pra loja", () => {
+    const s = montarSnapshot(entrada({ funilMedindoDesde: "2026-10-16", funilDiasComEvento: 22 }));
+    expect(s.loja.funil_medindo_desde).toBe("2026-10-16");
+    expect(s.loja.funil_dias_com_evento).toBe(22);
   });
 
   it("margem é null sem custo cadastrado, nunca 100%", () => {
