@@ -558,6 +558,40 @@ ficar assim em produção. E sem
 pagamento em si continua sendo lido da API do Mercado Pago, então ninguém
 forja um pedido pago, mas a rota fica aberta pra quem souber a URL.
 
+### Acesso de leitura pros agentes (`agentes_ro`)
+
+O role `agentes_ro` lê **só views**, nunca tabelas. As views vivem na migration
+`20261206180000_views_agente` e começam com `agente_`.
+
+Fora de propósito, e não por esquecimento:
+
+- `Usuario`, `Endereco`, `CarrinhoVisitante`, `ContatoCarrinho`, `CarrinhoItem`,
+  `Notificacao`, `Favorito` — dado de cliente, sem uso pro agente.
+- `Pedido.enderecoResumo` e companhia, `pagamentoId`, `usuarioId` — a view
+  `agente_pedido` traz o pedido sem quem comprou.
+- `ConfiguracaoLoja.melhorEnvioToken` / `superFreteToken` — segredo.
+- `Avaliacao.comentario`, `Personalizacao.briefing`, `Pedido.motivoDevolucao` —
+  texto escrito por cliente. Fora por PII e, principalmente, porque texto de
+  terceiro num prompt que decide preço é vetor de injeção.
+
+Criar o role (uma vez, no banco de produção):
+
+```sql
+CREATE ROLE agentes_ro LOGIN PASSWORD '<openssl rand -base64 24>';
+GRANT CONNECT ON DATABASE neondb TO agentes_ro;
+GRANT USAGE ON SCHEMA public TO agentes_ro;
+-- Nenhum GRANT em tabela, e nenhum default privilege: tabela nova nasce
+-- invisível de propósito.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM agentes_ro;
+```
+
+Os `GRANT SELECT` nas views são aplicados pela própria migration, dentro de um
+`DO` que só concede se o role existir — em shadow db, CI e dev local ele não
+existe e o build passa igual.
+
+Precisa expor um campo novo? Acrescente à view numa migration. Nunca
+`GRANT SELECT` numa tabela.
+
 ## Snapshot pros agentes (`/api/snapshot`)
 
 `GET /api/snapshot` devolve o retrato operacional da loja em JSON, lido pelos
