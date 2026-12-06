@@ -558,6 +558,31 @@ ficar assim em produção. E sem
 pagamento em si continua sendo lido da API do Mercado Pago, então ninguém
 forja um pedido pago, mas a rota fica aberta pra quem souber a URL.
 
+## Snapshot pros agentes (`/api/snapshot`)
+
+`GET /api/snapshot` devolve o retrato operacional da loja em JSON, lido pelos
+agentes do repo `rafaelrassis/agenteskibrindes` (antes eles raspavam o HTML
+público — agora o número vem do banco).
+
+```bash
+curl -s -H "Authorization: Bearer $SNAPSHOT_TOKEN" https://SEU-DOMINIO/api/snapshot
+```
+
+- Autenticação: `SNAPSHOT_TOKEN` (env própria, **não** reaproveite o
+  `CRON_SECRET`). Sem a env configurada a rota responde 401 pra todo mundo.
+- Só leitura e só agregado: **nenhum dado de cliente** sai daqui (sem nome,
+  e-mail, CPF, telefone ou endereço). Pedido entra somado; o funil já é
+  anônimo por construção.
+- Janela: 30 dias (`janela_dias` no payload).
+- Por produto: preço, preço "de", desconto, estoque, mínimo, dias de produção
+  extra, custo unitário, margem, visitantes/adds/conversão (funil) e
+  unidades/pedidos/receita.
+- Dado que a loja não tem é `null`, nunca 0 — margem sem material cadastrado é
+  `null` (não 100%), e funil desligado em Configurações zera a seção de
+  tráfego com `null` em vez de "ninguém entrou".
+- Cálculo puro em `src/lib/snapshot.ts` (testado em `snapshot.test.ts`); as
+  consultas ficam em `src/lib/data/snapshot.ts`.
+
 ## Testes
 
 ```bash
